@@ -63,6 +63,31 @@ function combineLocation(property: string, area: string): string {
   return p || a;
 }
 
+function readInitialLocationParts(location: string): {
+  property: string;
+  area: string;
+} {
+  if (!location || typeof window === "undefined") {
+    return { property: "", area: location };
+  }
+  try {
+    const raw = localStorage.getItem(LOCATION_PARTS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as {
+        combined?: string;
+        property?: string;
+        area?: string;
+      };
+      if (parsed.combined === location) {
+        return { property: parsed.property ?? "", area: parsed.area ?? "" };
+      }
+    }
+  } catch {
+    // Ignore malformed storage
+  }
+  return { property: "", area: location };
+}
+
 export function Editor({
   draft,
   onLiveChange,
@@ -74,46 +99,18 @@ export function Editor({
   const [mobileStep, setMobileStep] = useState<MobileStep>("menu");
 
   // Shoot day form state
+  const [initialLocationParts] = useState(() =>
+    readInitialLocationParts(draft.location),
+  );
   const [date, setDate] = useState(draft.date);
-  const [locationProperty, setLocationProperty] = useState("");
-  const [locationArea, setLocationArea] = useState(draft.location);
+  const [locationProperty, setLocationProperty] = useState(
+    initialLocationParts.property,
+  );
+  const [locationArea, setLocationArea] = useState(initialLocationParts.area);
   const [callTime, setCallTime] = useState(draft.callTime);
   const [shootDayError, setShootDayError] = useState<string | null>(null);
 
   const location = combineLocation(locationProperty, locationArea);
-
-  // Sync shoot day inputs when saved draft changes (e.g. restored from localStorage)
-  useEffect(() => {
-    setDate(draft.date);
-    setCallTime(draft.callTime);
-
-    if (!draft.location) {
-      setLocationProperty("");
-      setLocationArea("");
-      return;
-    }
-
-    try {
-      const raw = localStorage.getItem(LOCATION_PARTS_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as {
-          combined?: string;
-          property?: string;
-          area?: string;
-        };
-        if (parsed.combined === draft.location) {
-          setLocationProperty(parsed.property ?? "");
-          setLocationArea(parsed.area ?? "");
-          return;
-        }
-      }
-    } catch {
-      // Ignore malformed storage
-    }
-
-    setLocationProperty("");
-    setLocationArea(draft.location);
-  }, [draft.date, draft.location, draft.callTime]);
 
   // Scene form state
   const [sceneFormOpen, setSceneFormOpen] = useState(false);

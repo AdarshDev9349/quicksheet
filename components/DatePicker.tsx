@@ -44,12 +44,10 @@ function toYMD(year: number, monthZeroBased: number, day: number): string {
 }
 
 export function DatePicker({ id, value, onChange }: DatePickerProps) {
-  const parsedValue = parseYMD(value);
-
   const [open, setOpen] = useState(false);
   const [currentYear, setCurrentYear] = useState(2026);
-  const [viewYear, setViewYear] = useState(parsedValue?.year ?? 2026);
-  const [viewMonth, setViewMonth] = useState(parsedValue?.month ?? 0);
+  const [viewYear, setViewYear] = useState(2026);
+  const [viewMonth, setViewMonth] = useState(0);
   const [position, setPosition] = useState<{ top: number; left: number }>({
     top: 0,
     left: 0,
@@ -58,21 +56,16 @@ export function DatePicker({ id, value, onChange }: DatePickerProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const now = new Date();
-    setCurrentYear(now.getFullYear());
-    if (!parseYMD(value)) {
-      setViewYear(now.getFullYear());
-      setViewMonth(now.getMonth());
+  const toggleOpen = () => {
+    if (!open) {
+      const now = new Date();
+      setCurrentYear(now.getFullYear());
+      const parsed = parseYMD(value);
+      setViewYear(parsed?.year ?? now.getFullYear());
+      setViewMonth(parsed?.month ?? now.getMonth());
     }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (parsedValue) {
-      setViewYear(parsedValue.year);
-      setViewMonth(parsedValue.month);
-    }
-  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+    setOpen((prev) => !prev);
+  };
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -179,7 +172,7 @@ export function DatePicker({ id, value, onChange }: DatePickerProps) {
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={toggleOpen}
         className="w-full rounded-[6px] border border-hairline-input bg-surface px-3 py-2.5 text-sm leading-[1.4] flex items-center justify-between gap-2 focus:border-focus focus:outline-none cursor-pointer lg:min-h-10 lg:px-[12px] lg:py-[8px]"
       >
         <span className={displayText ? "text-text truncate" : "text-text-mute truncate"}>

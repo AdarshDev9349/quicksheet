@@ -39,11 +39,7 @@ export function LocationInput({
     if (!hasTyped) return;
 
     const query = value.trim();
-    if (query.length < 2) {
-      setSuggestions([]);
-      setLoading(false);
-      return;
-    }
+    if (query.length < 2) return;
 
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
@@ -193,9 +189,14 @@ export function LocationInput({
         required={required}
         autoComplete="off"
         onChange={(e) => {
+          const nextValue = e.target.value;
           setHasTyped(true);
           setOpen(true);
-          onChange(e.target.value);
+          if (nextValue.trim().length < 2) {
+            setSuggestions([]);
+            setLoading(false);
+          }
+          onChange(nextValue);
         }}
         onFocus={() => {
           if (suggestions.length > 0) setOpen(true);

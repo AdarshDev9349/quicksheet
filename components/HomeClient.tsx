@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { CallSheet } from "@/components/callsheet-template";
 import { Editor } from "@/components/Editor";
 import {
@@ -13,37 +13,66 @@ import {
 import type { CallSheet as CallSheetData } from "@/lib/callsheet-fields";
 
 const DRAFT_STORAGE_KEY = "callsheet:draft:v1";
+const DRAFT_EVENT = "callsheet:draft-changed";
+const emptySubscribe = () => () => {};
+
+function subscribeDraftStorage(callback: () => void) {
+  window.addEventListener("storage", callback);
+  window.addEventListener(DRAFT_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener(DRAFT_EVENT, callback);
+  };
+}
+
+function getDraftSnapshot(): string | null {
+  try {
+    return localStorage.getItem(DRAFT_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
 
 export function HomeClient() {
-  const [savedDraft, setSavedDraft] = useState<CallSheetData>(EMPTY_CALL_SHEET);
-  const [liveDraft, setLiveDraft] = useState<CallSheetData>(EMPTY_CALL_SHEET);
-  const [hasSavedDraft, setHasSavedDraft] = useState(false);
+  const isClient = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
+  const rawStoredDraft = useSyncExternalStore(
+    subscribeDraftStorage,
+    getDraftSnapshot,
+    () => null,
+  );
+
+  const savedDraft = useMemo<CallSheetData>(() => {
+    if (!rawStoredDraft) return EMPTY_CALL_SHEET;
+    try {
+      const parsed = parseDraftCallSheet(JSON.parse(rawStoredDraft));
+      if (parsed && hasCallSheetData(parsed)) {
+        return parsed;
+      }
+    } catch {
+      // Ignore malformed localStorage state
+    }
+    return EMPTY_CALL_SHEET;
+  }, [rawStoredDraft]);
+
+  const hasSavedDraft = useMemo(
+    () => hasCallSheetData(savedDraft),
+    [savedDraft],
+  );
+
+  const [liveDraft, setLiveDraft] = useState<CallSheetData | null>(null);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
 
   const [isSharing, setIsSharing] = useState(false);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [canNativeShare, setCanNativeShare] = useState(false);
 
-  useEffect(() => {
-    setCanNativeShare(
-      typeof navigator !== "undefined" && typeof navigator.share === "function",
-    );
-
-    try {
-      const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
-      if (!raw) return;
-      const parsed = parseDraftCallSheet(JSON.parse(raw));
-      if (parsed && hasCallSheetData(parsed)) {
-        setSavedDraft(parsed);
-        setLiveDraft(parsed);
-        setHasSavedDraft(true);
-      }
-    } catch {
-      // Ignore malformed localStorage state
-    }
-  }, []);
+  const canNativeShare =
+    isClient && typeof navigator.share === "function";
 
   useEffect(() => {
     if (!isEditorOpen) return;
@@ -61,10 +90,8 @@ export function HomeClient() {
   }, []);
 
   const handleSaveDraft = useCallback((nextSaved: CallSheetData) => {
-    setSavedDraft(nextSaved);
     setLiveDraft(nextSaved);
     const hasData = hasCallSheetData(nextSaved);
-    setHasSavedDraft(hasData);
     setShareUrl(null);
     setShareError(null);
     setCopied(false);
@@ -75,15 +102,17 @@ export function HomeClient() {
       } else {
         localStorage.removeItem(DRAFT_STORAGE_KEY);
       }
+      window.dispatchEvent(new Event(DRAFT_EVENT));
     } catch {
       // Ignore storage quota errors
     }
   }, []);
 
-  const hasData = hasCallSheetData(liveDraft);
-  const canExport = isCallSheetComplete(liveDraft);
-  const displayedSheet = hasData ? liveDraft : SAMPLE_CALL_SHEET;
-  const isDirty = JSON.stringify(liveDraft) !== JSON.stringify(savedDraft);
+  const activeDraft = liveDraft ?? savedDraft;
+  const hasData = hasCallSheetData(activeDraft);
+  const canExport = isCallSheetComplete(activeDraft);
+  const displayedSheet = hasData ? activeDraft : SAMPLE_CALL_SHEET;
+  const isDirty = JSON.stringify(activeDraft) !== JSON.stringify(savedDraft);
   const showSavedBadge = hasSavedDraft && !isDirty;
 
   const handleShareLink = async () => {
@@ -97,7 +126,7 @@ export function HomeClient() {
       const response = await fetch("/api/sheet", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(liveDraft),
+        body: JSON.stringify(activeDraft),
       });
       const payload = (await response.json().catch(() => null)) as {
         id?: string;
@@ -168,6 +197,7 @@ export function HomeClient() {
         }`}
       >
         <Editor
+          key={isClient ? "client" : "server"}
           draft={savedDraft}
           onLiveChange={handleLiveChange}
           onSaveDraft={handleSaveDraft}
