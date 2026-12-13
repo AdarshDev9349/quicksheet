@@ -1,13 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { AiFillModal } from "@/components/AiFillModal";
 import { CallSheet } from "@/components/callsheet-template";
 import { Editor } from "@/components/Editor";
+import type { AiExtractedCallSheet } from "@/lib/ai-fill";
 import {
   EMPTY_CALL_SHEET,
   SAMPLE_CALL_SHEET,
   hasCallSheetData,
   isCallSheetComplete,
+  isValidTime,
   parseDraftCallSheet,
 } from "@/lib/callsheet-fields";
 import type { CallSheet as CallSheetData } from "@/lib/callsheet-fields";
@@ -63,8 +66,11 @@ export function HomeClient() {
     [savedDraft],
   );
 
+  const [aiSeedDraft, setAiSeedDraft] = useState<CallSheetData | null>(null);
   const [liveDraft, setLiveDraft] = useState<CallSheetData | null>(null);
+  const [editorVersion, setEditorVersion] = useState(0);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
+  const [isAiModalOpen, setIsAiModalOpen] = useState(false);
 
   const [isSharing, setIsSharing] = useState(false);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
@@ -90,6 +96,10 @@ export function HomeClient() {
   }, []);
 
   const handleSaveDraft = useCallback((nextSaved: CallSheetData) => {
+    const hasIncompleteItems =
+      nextSaved.scenes.some((s) => !isValidTime(s.time)) ||
+      nextSaved.cast.some((c) => !isValidTime(c.time) || !c.character.trim());
+    setAiSeedDraft(hasIncompleteItems ? nextSaved : null);
     setLiveDraft(nextSaved);
     const hasData = hasCallSheetData(nextSaved);
     setShareUrl(null);
@@ -108,12 +118,54 @@ export function HomeClient() {
     }
   }, []);
 
-  const activeDraft = liveDraft ?? savedDraft;
+  const editorBaseDraft = aiSeedDraft ?? savedDraft;
+  const activeDraft = liveDraft ?? editorBaseDraft;
   const hasData = hasCallSheetData(activeDraft);
   const displayedSheet = hasData ? activeDraft : SAMPLE_CALL_SHEET;
   const canExport = isCallSheetComplete(displayedSheet);
   const isDirty = JSON.stringify(activeDraft) !== JSON.stringify(savedDraft);
   const showSavedBadge = hasSavedDraft && !isDirty;
+
+  const handleAiApply = useCallback(
+    (extracted: AiExtractedCallSheet) => {
+      const createId = () =>
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+
+      const nextDraft: CallSheetData = {
+        date: extracted.date || activeDraft.date,
+        location: extracted.location || activeDraft.location,
+        callTime: extracted.callTime || activeDraft.callTime,
+        scenes: [
+          ...activeDraft.scenes,
+          ...extracted.scenes.map((s) => ({
+            id: createId(),
+            number: s.number,
+            description: s.description,
+            time: s.time,
+          })),
+        ],
+        cast: [
+          ...activeDraft.cast,
+          ...extracted.cast.map((c) => ({
+            id: createId(),
+            name: c.name,
+            character: c.character,
+            time: c.time,
+          })),
+        ],
+      };
+
+      setAiSeedDraft(nextDraft);
+      setLiveDraft(nextDraft);
+      setEditorVersion((v) => v + 1);
+      setShareUrl(null);
+      setShareError(null);
+      setCopied(false);
+    },
+    [activeDraft],
+  );
 
   const handleShareLink = async () => {
     if (!canExport || isSharing) return;
@@ -197,8 +249,8 @@ export function HomeClient() {
         }`}
       >
         <Editor
-          key={isClient ? "client" : "server"}
-          draft={savedDraft}
+          key={`${isClient ? "client" : "server"}-${editorVersion}`}
+          draft={editorBaseDraft}
           onLiveChange={handleLiveChange}
           onSaveDraft={handleSaveDraft}
           showSavedBadge={showSavedBadge}
@@ -211,6 +263,13 @@ export function HomeClient() {
         <div className="mx-auto w-full max-w-[794px] print-reset">
           {/* Action bar: top bar on mobile, top-right of sheet on desktop */}
           <div className="mb-4 flex flex-wrap items-center justify-end gap-3 print:hidden">
+            <button
+              type="button"
+              onClick={() => setIsAiModalOpen(true)}
+              className="inline-flex items-center justify-center rounded-full border border-hairline-input bg-transparent px-3 py-2 text-xs font-medium leading-[1.4] text-text transition-colors hover:border-text/60 focus:outline-none cursor-pointer lg:min-h-11 lg:px-[16px] lg:py-[8px] lg:text-[14px] lg:leading-[1.5]"
+            >
+              AI Fill
+            </button>
             <button
               type="button"
               onClick={handleShareLink}
@@ -286,6 +345,11 @@ export function HomeClient() {
           {hasData ? "Edit" : "Create call sheet"}
         </button>
       </div>
+      <AiFillModal
+        open={isAiModalOpen}
+        onClose={() => setIsAiModalOpen(false)}
+        onApply={handleAiApply}
+      />
     </div>
   );
 }

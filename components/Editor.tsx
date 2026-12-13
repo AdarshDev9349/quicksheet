@@ -755,6 +755,11 @@ export function Editor({
                       >
                         <span className="min-w-0 truncate text-sm font-medium text-text">
                           Scene {scene.number}
+                          {!isValidTime(scene.time) && (
+                            <span className="ml-1.5 text-xs font-normal text-text-mute">
+                              · Needs time
+                            </span>
+                          )}
                         </span>
 
                         <div className="flex shrink-0 items-center gap-1.5">
@@ -928,6 +933,11 @@ export function Editor({
                       >
                         <span className="min-w-0 truncate text-sm font-medium text-text">
                           {member.name}
+                          {(!isValidTime(member.time) || !member.character.trim()) && (
+                            <span className="ml-1.5 text-xs font-normal text-text-mute">
+                              · Incomplete
+                            </span>
+                          )}
                         </span>
 
                         <div className="flex shrink-0 items-center gap-1.5">
