@@ -110,8 +110,8 @@ export function HomeClient() {
 
   const activeDraft = liveDraft ?? savedDraft;
   const hasData = hasCallSheetData(activeDraft);
-  const canExport = isCallSheetComplete(activeDraft);
   const displayedSheet = hasData ? activeDraft : SAMPLE_CALL_SHEET;
+  const canExport = isCallSheetComplete(displayedSheet);
   const isDirty = JSON.stringify(activeDraft) !== JSON.stringify(savedDraft);
   const showSavedBadge = hasSavedDraft && !isDirty;
 
@@ -126,7 +126,7 @@ export function HomeClient() {
       const response = await fetch("/api/sheet", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(activeDraft),
+        body: JSON.stringify(displayedSheet),
       });
       const payload = (await response.json().catch(() => null)) as {
         id?: string;
