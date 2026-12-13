@@ -84,7 +84,7 @@ export async function POST(request: Request) {
           temperature: 0.1,
         },
       }),
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(45_000),
     });
 
     if (!geminiResponse.ok) {
