@@ -59,18 +59,12 @@ async function SharedSheetContent({
 
   return (
     <main className="min-h-dvh overflow-x-hidden bg-bg text-text p-4 lg:p-8 print-reset">
-      <div className="mx-auto w-full max-w-[794px] print-reset">
+      <div className="mx-auto w-full max-w-[800px] print-reset">
         <div className="mb-4 flex flex-wrap items-center justify-end gap-3 print:hidden">
-          <Link
-            href="/"
-            className="inline-flex items-center justify-center rounded-full border border-hairline-input bg-transparent px-3 py-2 text-xs font-medium leading-[1.4] text-text transition-colors hover:border-text/60 focus:outline-none lg:min-h-11 lg:px-[16px] lg:py-[8px] lg:text-[14px] lg:leading-[1.5]"
-          >
-            Make your own
-          </Link>
           <PrintButton />
         </div>
 
-        <CallSheet sheet={sheet} />
+        <CallSheet sheet={sheet} layout="responsive" />
       </div>
     </main>
   );
